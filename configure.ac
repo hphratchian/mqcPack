@@ -129,10 +129,20 @@ AS_CASE([$FC],
   ],
   [*gfortran*], [
     MQC_SPECIFIC_FCFLAGS="-std=f2008 -fdefault-real-8 -fdefault-integer-8 -J$PWD/src"
-    MQC_GAUOPEN_FCFLAGS="-std=legacy -fallow-argument-mismatch -fdefault-real-8 -fdefault-integer-8 -DUSE_I8"
+    MQC_GAUOPEN_FCFLAGS="-std=legacy -fdefault-real-8 -fdefault-integer-8 -DUSE_I8"
     MQC_CPPFLAGS="-DGNU"
     AS_IF([test "x$mqc_with_gauopen" = xyes],
-      [MQC_SPECIFIC_FCFLAGS="$MQC_SPECIFIC_FCFLAGS -fopenmp"])
+      [
+        MQC_SPECIFIC_FCFLAGS="$MQC_SPECIFIC_FCFLAGS -fopenmp"
+        mqc_save_FCFLAGS=$FCFLAGS
+        FCFLAGS="$FCFLAGS -fallow-argument-mismatch"
+        AC_MSG_CHECKING([whether $FC accepts -fallow-argument-mismatch])
+        AC_COMPILE_IFELSE([AC_LANG_PROGRAM([], [])],
+          [MQC_GAUOPEN_FCFLAGS="$MQC_GAUOPEN_FCFLAGS -fallow-argument-mismatch"
+           AC_MSG_RESULT([yes])],
+          [AC_MSG_RESULT([no])])
+        FCFLAGS=$mqc_save_FCFLAGS
+      ])
   ],
   [*ifort*], [
     MQC_SPECIFIC_FCFLAGS="-stand f03 -real-size 64 -integer-size 64 -module $PWD/src"
