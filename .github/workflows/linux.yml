@@ -57,3 +57,9 @@ jobs:
           PATH=$NVCOMPILERS/$NVARCH/25.11/compilers/bin:$PATH; export PATH
           echo -e "yn$GITHUB_WORKSPACE/mqc-install\n-lblas\n-llapack\n$GITHUB_WORKSPACE/gauopen\ny\nn\n" | ./mqc_install && doxygen doc/Doxyfile
 
+      - name: Show test failure details
+        if: failure()
+        run: |
+          if [ -f examples/Build_Tests/test-suite.log ]; then
+            cat examples/Build_Tests/test-suite.log
+          fi
