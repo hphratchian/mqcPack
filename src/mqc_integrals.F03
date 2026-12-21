@@ -35,8 +35,8 @@
 !
       use MQC_General
       use MQC_DataStructures
-      use iso_fortran_env, only: int64, real64
-      use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+      use iso_fortran_env,only:int64, real64
+      use,intrinsic::ieee_arithmetic,only:ieee_is_finite
       implicit none
       integer(kind=int64),parameter,private::iOut=6
       integer(kind=int64),parameter,public::MQC_CGTF_CARTESIAN=0_int64
@@ -657,38 +657,76 @@
 
 !
 !PROCEDURE basisSetOverlapMatrix
-      function basisSetOverlapMatrix(myBasisSet) result(overlapMatrix)
+      function basisSetOverlapMatrix(myBasisSet,useSymmetry)  &
+        result(overlapMatrix)
 !
-!     This function computes the overlap matrix based on basisSet in the bra and
-!     ket.
+!     Assemble a same-basis real AO overlap matrix in exposed shell dimensions.
+!     By default evaluate one triangle and copy transposed off-diagonal blocks.
+!     Set useSymmetry false to evaluate every ordered shell pair independently.
 !
-!     H. P. Hratchian, 2025.
-!
+!     H. P. Hratchian, 2025, 2026.
 !
       implicit none
       class(MQC_gtoBasisSet)::myBasisSet
+      logical,intent(in),optional::useSymmetry
+      logical::evaluateTriangle
       real(kind=real64),dimension(:,:),allocatable::integralBlock,  &
         overlapMatrix
       integer(kind=int64)::i,j,iRowStart,iColumnStart,iRowEnd,iColumnEnd
+      integer(kind=int64),dimension(:),allocatable::shellOffsets
 !
-!     Loop over shells in the basis set object and fill the overlap matrix in
-!     blocks.
-!
+      evaluateTriangle = .true.
+      if(Present(useSymmetry)) evaluateTriangle = useSymmetry
       Allocate(overlapMatrix(myBasisSet%nBasis,myBasisSet%nBasis))
-      iRowStart = 1
-      do i = 1,myBasisSet%nShells
-        iColumnStart = 1
-        do j = 1,myBasisSet%nShells
-          call MQC_Overlap_CGFT(myBasisSet%shells(i),  &
-            myBasisSet%shells(j),integralBlock)
-          iRowEnd = iRowStart+Size(integralBlock,1)-1
-          iColumnEnd = iColumnStart+Size(integralBlock,2)-1
-          overlapMatrix(iRowStart:iRowEnd,iColumnStart:iColumnEnd) =  &
-            integralBlock
-          iColumnStart = iColumnEnd + 1
+!
+!     Select the driver once. The shell-pair kernel and recurrence are unchanged.
+!
+      if(evaluateTriangle) then
+        Allocate(shellOffsets(myBasisSet%nShells+1))
+        shellOffsets(1) = 1_int64
+        do i = 1,myBasisSet%nShells
+          shellOffsets(i+1) = shellOffsets(i)+  &
+            myBasisSet%shells(i)%shell2nBasis()
         endDo
-        iRowStart = iRowEnd + 1
-      endDo
+        do i = 1,myBasisSet%nShells
+          iRowStart = shellOffsets(i)
+          iRowEnd = shellOffsets(i+1)-1
+!
+!         Keep each diagonal block exactly as calculated, without symmetrizing.
+!
+          call MQC_Overlap_CGFT(myBasisSet%shells(i),  &
+            myBasisSet%shells(i),integralBlock)
+          overlapMatrix(iRowStart:iRowEnd,iRowStart:iRowEnd) = integralBlock
+          do j = i+1,myBasisSet%nShells
+            iColumnStart = shellOffsets(j)
+            iColumnEnd = shellOffsets(j+1)-1
+            call MQC_Overlap_CGFT(myBasisSet%shells(i),  &
+              myBasisSet%shells(j),integralBlock)
+            overlapMatrix(iRowStart:iRowEnd,iColumnStart:iColumnEnd) =  &
+              integralBlock
+            overlapMatrix(iColumnStart:iColumnEnd,iRowStart:iRowEnd) =  &
+              Transpose(integralBlock)
+          endDo
+        endDo
+      else
+!
+!       Full evaluation retains the original ordered-pair traversal.
+!
+        iRowStart = 1
+        do i = 1,myBasisSet%nShells
+          iColumnStart = 1
+          do j = 1,myBasisSet%nShells
+            call MQC_Overlap_CGFT(myBasisSet%shells(i),  &
+              myBasisSet%shells(j),integralBlock)
+            iRowEnd = iRowStart+Size(integralBlock,1)-1
+            iColumnEnd = iColumnStart+Size(integralBlock,2)-1
+            overlapMatrix(iRowStart:iRowEnd,iColumnStart:iColumnEnd) =  &
+              integralBlock
+            iColumnStart = iColumnEnd + 1
+          endDo
+          iRowStart = iRowEnd + 1
+        endDo
+      endIf
 !
       return
       end function basisSetOverlapMatrix

@@ -95,6 +95,27 @@ Cartesian/real-pure, real-pure/Cartesian, and real-pure/real-pure shell pairs.
 `basisSetOverlapMatrix` assembles those blocks in the exposed `nBasis`
 dimensions and ordering of the basis set.
 
+`basisSetOverlapMatrix(basisSet,useSymmetry)` accepts an optional logical
+`useSymmetry`, default `.true.`. For a same-basis real overlap matrix it
+evaluates each diagonal block and one triangle of off-diagonal shell blocks,
+then copies transposes to the other triangle. With M shells this makes
+M(M+1)/2 shell-pair calls. Diagonal blocks are returned exactly as calculated;
+they are not averaged or explicitly symmetrized. Shell offsets use exposed
+dimensions, including mixed Cartesian/real-pure shells.
+
+```fortran
+overlap = basisSetOverlapMatrix(basisSet)
+overlap = basisSetOverlapMatrix(basisSet,useSymmetry=.true.)
+overlapFull = basisSetOverlapMatrix(basisSet,useSymmetry=.false.)
+```
+
+The `.false.` path retains full evaluation of all M*M ordered shell pairs.
+Path selection occurs once per matrix construction, outside the integral
+kernel. Mirrored blocks can differ from independently evaluated reverse blocks
+by roundoff. The option is local to the call; it does not change shell-pair
+integrals or normalization. Initialized empty bases return a 0-by-0 matrix in
+either mode. Recompile clients against the updated module when upgrading.
+
 Angular momentum, Cartesian center, coefficient/exponent pairing, primitive
 normalization, and shell ordering are scientific data. Preserve them when
 mapping to Gaussian basis records or EST basis matrices.

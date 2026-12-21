@@ -110,9 +110,90 @@
       call assertNormalizedSymmetricOverlap(mixedOverlap,24_int64,  &
         'mixed basis-set analytical overlap')
 !
+      call assertMatrixDriverPaths()
+!
       write(*,'(1x,A)') 'unitTest08: PASS'
 !
       contains
+
+
+!PROCEDURE assertMatrixDriverPaths
+      subroutine assertMatrixDriverPaths()
+!
+!     Check empty/single/mixed bases, both driver paths, and every shell block.
+!     Unequal exposed dimensions and displaced centers expose indexing errors.
+!
+!     H. P. Hratchian, 2026.
+!
+      implicit none
+      type(MQC_gtoBasisSet)::basis
+      real(real64)::shellCenter(3),shellAlphas(2),shellCoefficients(2)
+      real(real64),allocatable::defaultMatrix(:,:),symmetricMatrix(:,:),  &
+        fullMatrix(:,:),directBlock(:,:)
+      integer(int64)::i,j,representation,rowStart,rowEnd,columnStart,columnEnd
+!
+      call basis%init(0_int64)
+      defaultMatrix = basisSetOverlapMatrix(basis)
+      fullMatrix = basisSetOverlapMatrix(basis,useSymmetry=.false.)
+      if(any(shape(defaultMatrix).ne.[0_int64,0_int64]).or.  &
+        any(shape(fullMatrix).ne.[0_int64,0_int64]))  &
+        call fail('empty overlap driver shape differs.')
+!
+      shellCenter = [0.23_real64,-0.41_real64,0.17_real64]
+      shellAlphas = [1.43_real64,0.38_real64]
+      shellCoefficients = [0.64_real64,-0.21_real64]
+      call basis%init(1_int64)
+      call basis%addShell(2_int64,shellCenter,shellCoefficients,  &
+        shellAlphas,MQC_CGTF_REAL_PURE)
+      symmetricMatrix = basisSetOverlapMatrix(basis,useSymmetry=.true.)
+      fullMatrix = basisSetOverlapMatrix(basis,useSymmetry=.false.)
+      call MQC_Overlap_CGFT(basis%shells(1),basis%shells(1),directBlock)
+      call assertMatrixClose(symmetricMatrix,directBlock,'single pure shell')
+      call assertMatrixClose(fullMatrix,directBlock,'single full pure shell')
+!
+      call basis%init(5_int64)
+      do i = 1,5
+        representation = MQC_CGTF_CARTESIAN
+        if(mod(i,2_int64).eq.1_int64) representation = MQC_CGTF_REAL_PURE
+        shellCenter = [0.23_real64*real(i,real64),  &
+          -0.41_real64*real(mod(i,3_int64),real64),0.17_real64*real(i*i,real64)]
+        shellAlphas = [1.43_real64,0.38_real64]*real(i,real64)
+        call basis%addShell(i-1,shellCenter,shellCoefficients,  &
+          shellAlphas,representation)
+      endDo
+      defaultMatrix = basisSetOverlapMatrix(basis)
+      symmetricMatrix = basisSetOverlapMatrix(basis,useSymmetry=.true.)
+      fullMatrix = basisSetOverlapMatrix(basis,useSymmetry=.false.)
+      call assertNormalizedSymmetricOverlap(symmetricMatrix,28_int64,  &
+        'displaced mixed symmetric matrix')
+      call assertMatrixClose(defaultMatrix,symmetricMatrix,'default symmetry')
+      call assertMatrixClose(symmetricMatrix,fullMatrix,'symmetry/full agreement')
+      rowStart = 1_int64
+      do i = 1,basis%nShells
+        rowEnd = rowStart+basis%shells(i)%shell2nBasis()-1
+        columnStart = 1_int64
+        do j = 1,basis%nShells
+          columnEnd = columnStart+basis%shells(j)%shell2nBasis()-1
+          call MQC_Overlap_CGFT(basis%shells(i),basis%shells(j),directBlock)
+          call assertMatrixClose(  &
+            symmetricMatrix(rowStart:rowEnd,columnStart:columnEnd),  &
+            directBlock,'symmetric driver block placement')
+          call assertMatrixClose(  &
+            fullMatrix(rowStart:rowEnd,columnStart:columnEnd),  &
+            directBlock,'full driver block placement')
+          if(i.eq.j) then
+!
+!           Exact equality is deliberate: diagonal blocks must not be averaged.
+!
+            if(any(symmetricMatrix(rowStart:rowEnd,columnStart:columnEnd)  &
+              .ne.directBlock)) call fail('diagonal block was modified.')
+          endIf
+          columnStart = columnEnd+1
+        endDo
+        rowStart = rowEnd+1
+      endDo
+      return
+      end subroutine assertMatrixDriverPaths
 
 
 !PROCEDURE assertPureShell

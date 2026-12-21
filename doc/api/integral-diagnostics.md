@@ -85,6 +85,13 @@ fields in table order are `3,0,0,1,1,1,1,3,0`. For p-s they are
 future optimizations may deliberately reduce the counts. `unitTest13` checks
 the reporting API and all nine original recurrence branches in both modes.
 
+The same-basis matrix driver now defaults to `useSymmetry=.true.` and makes
+M(M+1)/2 shell-pair calls for M shells. Passing `useSymmetry=.false.` makes M*M
+calls using the original traversal. Transpose copies add no integral counts.
+Reset after basis construction when comparing these matrix-only counts;
+shell initialization still calls its own self-overlap kernel. Single-shell
+kernel counts and recurrence scheduling are unchanged.
+
 Counts are algorithmic indicators, not a cost model or timer. There is no
 counter-overflow detection; reset scopes before approaching the int64 limit.
 Parallel aggregation and additional operator counters are future work.
