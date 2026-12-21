@@ -1,4 +1,4 @@
-Release Notes for MQCPack
+#Release Notes for MQCPack
 
 This file is meant to document key functionality changes developers
 implement within MQCPack and push into our public repositories. Whenever
