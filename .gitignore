@@ -39,6 +39,8 @@ configure
 .other_libs/build_fcns/default
 .other_libs/build_fcns/default_COMPILER
 .other_libs/build_fcns/default_GauOpen
+.other_libs/build_fcns/default_DEV_CPPFLAGS
+.other_libs/build_fcns/default_DEV_CPPFLAGS.new
 .other_libs/build_fcns/tmp
 .other_libs/gauopen/default
 .other_libs/gaussian/default_scratch

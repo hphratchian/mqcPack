@@ -6,6 +6,18 @@
 export MQC_HOME="`pwd`"
 mqc_tmpfile="${MQC_HOME}/.other_libs/build_fcns/tmp"
 
+# Developer flags describe this invocation, never a saved user preference.
+# Invalidate the successful-build stamp before any operation that can fail or
+# alter artifacts. A missing/unknown configuration requires a complete rebuild.
+export MQC_DEV_CPPFLAGS="${MQC_DEV_CPPFLAGS-}"
+mqc_dev_stamp="${MQC_HOME}/.other_libs/build_fcns/default_DEV_CPPFLAGS"
+mqc_dev_clean=1
+if [ -f "${mqc_dev_stamp}" ] &&
+   printf '%s\n' "${MQC_DEV_CPPFLAGS}" | cmp -s - "${mqc_dev_stamp}"; then
+    mqc_dev_clean=0
+fi
+rm -f "${mqc_dev_stamp}" "${mqc_dev_stamp}.new" || exit 1
+
 cd ${MQC_HOME}
 #
 # Regenerate the conventional Autotools outputs when their tracked inputs are
@@ -33,7 +45,7 @@ if [ ! -f test-driver ] ||
     ${MQC_HOME}/.other_libs/build_fcns/rm_all .mod > ${mqc_tmpfile} 2>&1
     cd ${MQC_HOME}
     rm -rf autom4te.cache > ${mqc_tmpfile} 2>&1
-    autoreconf --install --force
+    autoreconf --install --force || exit 1
 fi
 
 #
@@ -162,7 +174,7 @@ do
 	echo ""
    fi
 done
-MQC_CLEAN="0"
+MQC_CLEAN="${mqc_dev_clean}"
 chmod 755 install-sh
 if [ -f ${MQC_HOME}/.other_libs/build_fcns/default_COMPILER ] &&
    [ "`cat ${MQC_HOME}/.other_libs/build_fcns/default_COMPILER`" != "${MQC_Compiler}" ]; then
@@ -175,13 +187,24 @@ if [ "${MQC_CLEAN}" != "0" ]; then
     echo ""
     echo "Cleaning objects and module files."
     echo ""
-    make clean > ${mqc_tmpfile} 2>&1
-    cd ${MQC_HOME}/src
-    ${MQC_HOME}/.other_libs/build_fcns/rm_all .mod > ${mqc_tmpfile} 2>&1
-    ${MQC_HOME}/.other_libs/build_fcns/rm_all .o > ${mqc_tmpfile} 2>&1
-    cd ${MQC_HOME}/examples/Build_Tests > ${mqc_tmpfile} 2>&1
-    ${MQC_HOME}/.other_libs/build_fcns/rm_all .o > ${mqc_tmpfile} 2>&1
-    cd ${MQC_HOME}
+    if [ -f Makefile ]; then
+        make clean > "${mqc_tmpfile}" 2>&1 ||
+            echo "Using explicit artifact cleanup after make clean failed."
+    fi
+    # Cover first use and incomplete/failed configurations as well as make clean.
+    # Only known library/test build directories and executable targets are used.
+    for mqc_build_dir in src examples/Build_Tests examples/algebra2 \
+        examples/fullci examples/hartreefock unitTests/src; do
+        rm -f "${MQC_HOME}/${mqc_build_dir}"/*.o \
+            "${MQC_HOME}/${mqc_build_dir}"/*.mod \
+            "${MQC_HOME}/${mqc_build_dir}"/*.smod || exit 1
+    done
+    rm -f "${MQC_HOME}/src/libmqc.a" \
+        "${MQC_HOME}/examples/Build_Tests"/unitTest[0-9][0-9] \
+        "${MQC_HOME}/examples/algebra2/algebra_fun" \
+        "${MQC_HOME}/examples/fullci/fullci" \
+        "${MQC_HOME}/examples/hartreefock/hartreefock" \
+        "${MQC_HOME}/unitTests/src/unitTest_twoERIs" || exit 1
 fi
 
 echo "${MQC_Use_GauOpen}"  > ${MQC_HOME}/.other_libs/build_fcns/default_GauOpen
@@ -420,7 +443,7 @@ else
     MQC_CONFIGURE_GAUOPEN_ARGS=("--without-gauopen")
 fi
 ./configure --prefix=${MQC_INSTALLATIONDIR} \
-    "${MQC_CONFIGURE_GAUOPEN_ARGS[@]}" --silent
+    "${MQC_CONFIGURE_GAUOPEN_ARGS[@]}" --silent || exit 1
 make  MQC_LAPACK=${MQC_LAPACK} MQC_BLAS=${MQC_BLAS}
 stat=$?
 if [ $stat -ne 0 ] ; then 
@@ -593,7 +616,8 @@ ${MQC_HOME}/.other_libs/build_fcns/chmod_all > ${mqc_tmpfile} 2>&1
 #
 echo "Now check the build"
 make check MQC_LAPACK=${MQC_LAPACK} MQC_BLAS=${MQC_BLAS}
-if [ $? -ne 0 ] ; then exit $? ; fi
+stat=$?
+if [ $stat -ne 0 ] ; then exit "$stat" ; fi
 #
 # Done with the build and check of the FCHK functionality in the MQCPack library.
 #
@@ -611,6 +635,11 @@ then
 fi
 
 rm -f make.install.log
+
+# Publish only after library, dependent tests, and installation succeeded.
+# Failure or interruption before this point leaves the configuration unknown.
+printf '%s\n' "${MQC_DEV_CPPFLAGS}" > "${mqc_dev_stamp}.new" || exit 1
+mv -f "${mqc_dev_stamp}.new" "${mqc_dev_stamp}" || exit 1
 
 echo "Successfully Finished! with installation and testing"
 exit

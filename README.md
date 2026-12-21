@@ -127,3 +127,109 @@ normally include generated Autotools files.
 
 # License
   This project is licensed under the Apache License - see the LICENSE file for details
+
+# For Developers
+
+Optional compile-time instrumentation is selected with `MQC_DEV_CPPFLAGS`, a
+space-separated list of preprocessor options. Unset or empty means the standard
+build. These flags are appended to MQCPack's existing compiler/interface flags;
+external GauOpen sources keep their separate flags. No additional installer
+questions are introduced.
+
+| Supported developer macro | Allowed definitions | Default | Behavior and restrictions |
+| --- | --- | --- | --- |
+| `MQC_INTEGRALS_COUNT` | `-DMQC_INTEGRALS_COUNT` or `-DMQC_INTEGRALS_COUNT=1`; omit to disable | Off | Count analytical overlap work; cumulative until reset. Counting builds require serial integral calls, including calls from external programs. |
+
+This table lists all supported developer-selectable macros. Compiler and
+interface macros (`GNU`, `PGI`, `INTEL`, `FORMCHK`, `MATRIXFILE`, and
+`MQC_GAUOPEN_API_*`) are managed by configure; do not override them through this
+variable. The C utility's source-local `DEBUG` definition is not a supported
+developer build option. Runtime `MQC_Integrals_DEBUG` is independent of counting.
+
+The counting switch tests whether the macro is **defined**:
+`-DMQC_INTEGRALS_COUNT=0` still enables it. Omit the definition to disable it.
+
+```sh
+# Standard build, provided MQC_DEV_CPPFLAGS is not already set.
+./mqc_install
+
+# Enable counting for this invocation.
+env MQC_DEV_CPPFLAGS="-DMQC_INTEGRALS_COUNT" ./mqc_install
+
+# Disable optional flags even if inherited from the shell.
+env MQC_DEV_CPPFLAGS="" ./mqc_install
+```
+
+For persistent shell settings:
+
+```tcsh
+setenv MQC_DEV_CPPFLAGS "-DMQC_INTEGRALS_COUNT"
+./mqc_install
+unsetenv MQC_DEV_CPPFLAGS
+```
+
+```bash
+export MQC_DEV_CPPFLAGS="-DMQC_INTEGRALS_COUNT"
+./mqc_install
+unset MQC_DEV_CPPFLAGS
+```
+
+Multiple supported definitions can be space-separated inside the quoted value
+as more features are added. Unsetting the variable affects future builds; it
+does not change an already compiled or installed library. Rebuild/reinstall to
+change modes, and use matching compiler-built `.mod` files and libraries.
+
+The installer compares the requested flags with the last successful installer
+build. Changed flags, a missing stamp, or an interrupted/failed build cause a
+clean rebuild of library and test artifacts. The stamp describes the build,
+not a saved preference: enabling counting once does not enable it for later
+ordinary invocations. A direct configure invocation invalidates the installer
+stamp in that build directory. Manual configure/make workflows must use a
+**clean or fresh build tree whenever preprocessor flags change**; make alone
+does not detect changed compiler options. For example, in a fresh source copy:
+
+```sh
+autoreconf --install
+env FC=gfortran CC=gcc FCFLAGS="-g -O2" \
+  MQC_DEV_CPPFLAGS="-DMQC_INTEGRALS_COUNT" \
+  ./configure --prefix=/path/to/diagnostic-install --without-gauopen
+make MQC_LAPACK="-llapack" MQC_BLAS="-lblas"
+make check MQC_LAPACK="-llapack" MQC_BLAS="-lblas"
+make install MQC_LAPACK="-llapack" MQC_BLAS="-lblas"
+```
+
+For a GauOpen build, replace `--without-gauopen` with `--with-gauopen=DIR`
+and `--with-gauopen-integer-bytes=8`, as described above. Keep diagnostic and
+production installation prefixes separate when comparing builds.
+
+`MQC_Integrals` provides the same reporting API in both build modes:
+
+```fortran
+use iso_fortran_env, only: int64,real64
+use MQC_Integrals
+implicit none
+type(MQC_CGTF) :: shell
+type(MQC_IntegralCounters) :: counts
+real(real64),allocatable :: overlap(:,:)
+
+call shell%init(0_int64,[0.0_real64,0.0_real64,0.0_real64], &
+  [1.0_real64],[0.75_real64])
+! Exclude the normalization overlaps performed during shell construction.
+call MQC_Integrals_ResetCounters()
+call MQC_Overlap_CGFT(shell,shell,overlap)
+counts = MQC_Integrals_GetCounters()
+call counts%print(6_int64)
+```
+
+Call `MQC_Integrals_CountingEnabled()` to query the linked library's capability.
+`MQC_Integrals_ResetCounters()` clears the accumulated counts;
+`MQC_Integrals_GetCounters()` returns an independent snapshot without resetting.
+A disabled build returns `enabled=.false.` and zero counts, and printing says
+counting is disabled. Production integral kernels contain no counting increments,
+runtime counting checks, or counting synchronization, and no persistent counter
+instance is allocated. See [integral diagnostics](doc/api/integral-diagnostics.md)
+for exact count meanings and a complete usage example.
+
+Counts measure algorithmic work, not FLOPs or elapsed time. Collect counts in a
+diagnostic build and timings in an optimized build with counting disabled.
+Do not interpret fewer counted operations as proof of a wall-time improvement.

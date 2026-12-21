@@ -41,6 +41,9 @@ unitTest06_SOURCES = ../../unitTests/src/unitTest06.f03
 unitTest07_SOURCES = ../../unitTests/src/unitTest07.f03
 unitTest08_SOURCES = ../../unitTests/src/unitTest08.f03
 unitTest09_SOURCES = ../../unitTests/src/unitTest09.f03
+unitTest13_SOURCES = ../../unitTests/src/unitTest13.f03
+TESTS += unitTest13
+check_PROGRAMS += unitTest13
 ______unitTests_src_unitTest_twoERIs_SOURCES = \
   ../../unitTests/src/unitTest_twoERIs.F03
 EXTRA_DIST = test_no_gauopen_matrixfile.sh \

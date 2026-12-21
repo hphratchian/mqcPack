@@ -46,6 +46,30 @@
       private::MQC_CGTF_paritySign
       logical::MQC_Integrals_DEBUG=.false.
 !
+!     Value snapshots are available in every build. Only counting builds own
+!     the mutable, serial-only accumulator. Editing a snapshot never changes it.
+!
+      type,public::MQC_IntegralCounters
+        logical::enabled=.false.
+        integer(kind=int64)::nFundamental=0_int64
+        integer(kind=int64)::nVRR=0_int64
+        integer(kind=int64)::nHRR=0_int64
+        integer(kind=int64)::nContraction=0_int64
+        integer(kind=int64)::nShellPairs=0_int64
+        integer(kind=int64)::nPrimitivePairs=0_int64
+        integer(kind=int64)::nGaussianProducts=0_int64
+        integer(kind=int64)::nRecurrenceCalls=0_int64
+        integer(kind=int64)::nCacheHits=0_int64
+      contains
+        procedure::print => MQC_IntegralCounters_print
+      end type MQC_IntegralCounters
+      private::MQC_IntegralCounters_print
+#ifdef MQC_INTEGRALS_COUNT
+      type(MQC_IntegralCounters),save,private::integralCounters =  &
+        MQC_IntegralCounters(enabled=.true.)
+#endif
+
+!
 !----------------------------------------------------------------
 !                                                               |
 !     TYPE AND CLASS DEFINITIONS                                |
@@ -227,6 +251,79 @@
       private::ieee_is_finite
 !
       CONTAINS
+!
+!PROCEDURE MQC_Integrals_CountingEnabled
+      function MQC_Integrals_CountingEnabled() result(enabled)
+!
+!     Report the linked library's compile-time instrumentation capability.
+!     H. P. Hratchian, 2026.
+!
+      implicit none
+      logical::enabled
+#ifdef MQC_INTEGRALS_COUNT
+      enabled = .true.
+#else
+      enabled = .false.
+#endif
+      return
+      end function MQC_Integrals_CountingEnabled
+
+!PROCEDURE MQC_Integrals_ResetCounters
+      subroutine MQC_Integrals_ResetCounters()
+!
+!     Start a new serial measurement scope; disabled builds do nothing.
+!     H. P. Hratchian, 2026.
+!
+      implicit none
+#ifdef MQC_INTEGRALS_COUNT
+      integralCounters = MQC_IntegralCounters(enabled=.true.)
+#endif
+      return
+      end subroutine MQC_Integrals_ResetCounters
+
+!PROCEDURE MQC_Integrals_GetCounters
+      function MQC_Integrals_GetCounters() result(snapshot)
+!
+!     Return an independent snapshot without resetting cumulative counts.
+!     Disabled builds return zero counts with enabled explicitly false.
+!     H. P. Hratchian, 2026.
+!
+      implicit none
+      type(MQC_IntegralCounters)::snapshot
+#ifdef MQC_INTEGRALS_COUNT
+      snapshot = integralCounters
+#else
+      snapshot = MQC_IntegralCounters()
+#endif
+      return
+      end function MQC_Integrals_GetCounters
+
+!PROCEDURE MQC_IntegralCounters_print
+      subroutine MQC_IntegralCounters_print(snapshot,iOut)
+!
+!     Print one saved measurement to the caller's output unit, never a hot loop.
+!     H. P. Hratchian, 2026.
+!
+      implicit none
+      class(MQC_IntegralCounters),intent(in)::snapshot
+      integer(kind=int64),intent(in)::iOut
+!
+      if(.not.snapshot%enabled) then
+        write(iOut,'(1x,A)') 'Integral operation counting: disabled'
+        return
+      endIf
+      write(iOut,'(1x,A)') 'Integral operation counts (serial scope):'
+      write(iOut,'(1x,A,1x,I0)') 'nFundamental:',snapshot%nFundamental
+      write(iOut,'(1x,A,1x,I0)') 'nVRR:',snapshot%nVRR
+      write(iOut,'(1x,A,1x,I0)') 'nHRR:',snapshot%nHRR
+      write(iOut,'(1x,A,1x,I0)') 'nContraction:',snapshot%nContraction
+      write(iOut,'(1x,A,1x,I0)') 'nShellPairs:',snapshot%nShellPairs
+      write(iOut,'(1x,A,1x,I0)') 'nPrimitivePairs:',snapshot%nPrimitivePairs
+      write(iOut,'(1x,A,1x,I0)') 'nGaussianProducts:',snapshot%nGaussianProducts
+      write(iOut,'(1x,A,1x,I0)') 'nRecurrenceCalls:',snapshot%nRecurrenceCalls
+      write(iOut,'(1x,A,1x,I0)') 'nCacheHits:',snapshot%nCacheHits
+      return
+      end subroutine MQC_IntegralCounters_print
 !
 !--------------------------------------------------------------------------
 !                                                                         |
@@ -1018,7 +1115,7 @@
 !     iPrimB from Gb.
 !
 !
-!     - H. P. Hratchian, 2025.
+!     - H. P. Hratchian, 2025, 2026.
 !
       implicit none
       class(MQC_CGTF),intent(in)::Ga,Gb
@@ -1028,6 +1125,10 @@
 !
 !     Do the work...
 !
+#ifdef MQC_INTEGRALS_COUNT
+      integralCounters%nGaussianProducts =  &
+        integralCounters%nGaussianProducts+1_int64
+#endif
       mu = ga%alpha(iPrimA)*gb%alpha(iPrimB)/  &
         (ga%alpha(iPrimA)+gb%alpha(iPrimB))
       p = ga%alpha(iPrimA)+gb%alpha(iPrimB)
@@ -1232,6 +1333,10 @@
 !     Calculate the Cartesian basis-pair and primitive-pair counts. Then
 !     allocate the Cartesian working arrays.
 !
+#ifdef MQC_INTEGRALS_COUNT
+      integralCounters%nShellPairs =  &
+        integralCounters%nShellPairs+1_int64
+#endif
       if(MQC_Integrals_DEBUG) then
         write(iOut,*)' In MQC_Overlap_CGFT, bra and ket:'
         call MQC_CGTF_print(bra,iOut)
@@ -1275,6 +1380,10 @@
         haveSij(bra%angularMomentum+1,ket%angularMomentum+1))
       do i = 1,nCartesianPairs
         do j = 1,nPrimPairs
+#ifdef MQC_INTEGRALS_COUNT
+          integralCounters%nPrimitivePairs =  &
+            integralCounters%nPrimitivePairs+1_int64
+#endif
           primCoeffs(j,i) =  &
             bra%primitiveNorm(indexPrimPairs(1,j),indexBasisPairs(1,i))*  &
             bra%coefficient(indexPrimPairs(1,j))*  &
@@ -1298,9 +1407,17 @@
         endDo
       endDo
       do i = 1,nCartesianPairs
+#ifdef MQC_INTEGRALS_COUNT
+        integralCounters%nContraction =  &
+          integralCounters%nContraction+nPrimPairs
+#endif
         cartesianIntegrals(indexBasisPairs(1,i),indexBasisPairs(2,i)) =  &
           dot_product(primCoeffs(:,i),primBasisIntsTot(:,i))
         if(MQC_Integrals_DEBUG) then
+#ifdef MQC_INTEGRALS_COUNT
+          integralCounters%nContraction =  &
+            integralCounters%nContraction+nPrimPairs
+#endif
           write(iOut,1000) indexBasisPairs(1,i),indexBasisPairs(2,i),  &
             dot_product(primCoeffs(:,i),primBasisIntsTot(:,i))
           write(iOut,1010)
@@ -1344,7 +1461,7 @@
 !     recurrence relation.
 !
 !
-!     -H. P. Hratchian, 2025.
+!     -H. P. Hratchian, 2025, 2026.
 !
       implicit none
       integer(kind=int64)::ixyz,jxyz
@@ -1356,82 +1473,208 @@
 !     unique cases.
 !
 !     0,0
+#ifdef MQC_INTEGRALS_COUNT
+      integralCounters%nRecurrenceCalls =  &
+        integralCounters%nRecurrenceCalls+1_int64
+#endif
       if(ixyz.eq.0.and.jxyz.eq.0) then
-        if(haveSij(1,1)) return
+        if(haveSij(1,1)) then
+#ifdef MQC_INTEGRALS_COUNT
+          integralCounters%nCacheHits =  &
+            integralCounters%nCacheHits+1_int64
+#endif
+          return
+        endIf
         Sij(1,1) = SQRT(pi/p)*exp(-mu*XAB**2)
+#ifdef MQC_INTEGRALS_COUNT
+        integralCounters%nFundamental =  &
+          integralCounters%nFundamental+1_int64
+#endif
         haveSij(1,1) = .true.
 !
 !     0,1
       elseIf(ixyz.eq.0.and.jxyz.eq.1) then
-        if(.not.haveSij(1,1))  &
+        if(.not.haveSij(1,1)) then
           call MQC_Overlap_Primitive_XYZ_OS(0,0,mu,p,XAB,XPA,XPB,Sij,haveSij)
+#ifdef MQC_INTEGRALS_COUNT
+        else
+          integralCounters%nCacheHits = integralCounters%nCacheHits+1_int64
+#endif
+        endIf
         Sij(1,2) = XPB*Sij(1,1)
+#ifdef MQC_INTEGRALS_COUNT
+        integralCounters%nVRR =  &
+          integralCounters%nVRR+1_int64
+#endif
         haveSij(1,2) = .true.
 !
 !     0,>=2
       elseIf(ixyz.eq.0.and.jxyz.ge.2) then
-        if(.not.haveSij(1,jxyz))  &
+        if(.not.haveSij(1,jxyz)) then
           call MQC_Overlap_Primitive_XYZ_OS(0,jxyz-1,mu,p,XAB,XPA,XPB,Sij,haveSij)
-        if(.not.haveSij(1,jxyz-1))  &
+#ifdef MQC_INTEGRALS_COUNT
+        else
+          integralCounters%nCacheHits = integralCounters%nCacheHits+1_int64
+#endif
+        endIf
+        if(.not.haveSij(1,jxyz-1)) then
           call MQC_Overlap_Primitive_XYZ_OS(0,jxyz-2,mu,p,XAB,XPA,XPB,Sij,haveSij)
+#ifdef MQC_INTEGRALS_COUNT
+        else
+          integralCounters%nCacheHits = integralCounters%nCacheHits+1_int64
+#endif
+        endIf
         Sij(1,jxyz+1) = XPB*Sij(1,jxyz)+Sij(1,jxyz-1)*(jxyz-1)/(mqc_float(2)*p)
+#ifdef MQC_INTEGRALS_COUNT
+        integralCounters%nVRR =  &
+          integralCounters%nVRR+1_int64
+#endif
         haveSij(1,jxyz+1) = .true.
 !
 !     1,0
       elseIf(ixyz.eq.1.and.jxyz.eq.0) then
-        if(.not.haveSij(1,1))  &
+        if(.not.haveSij(1,1)) then
           call MQC_Overlap_Primitive_XYZ_OS(0,0,mu,p,XAB,XPA,XPB,Sij,haveSij)
+#ifdef MQC_INTEGRALS_COUNT
+        else
+          integralCounters%nCacheHits = integralCounters%nCacheHits+1_int64
+#endif
+        endIf
         Sij(2,1) = XPA*Sij(1,1)
+#ifdef MQC_INTEGRALS_COUNT
+        integralCounters%nVRR =  &
+          integralCounters%nVRR+1_int64
+#endif
         haveSij(2,1) = .true.
 !
 !     >=2,0
       elseIf(ixyz.ge.2.and.jxyz.eq.0) then
-        if(.not.haveSij(ixyz,1))  &
+        if(.not.haveSij(ixyz,1)) then
           call MQC_Overlap_Primitive_XYZ_OS(ixyz-1,0,mu,p,XAB,XPA,XPB,Sij,haveSij)
-        if(.not.haveSij(ixyz-1,1))  &
+#ifdef MQC_INTEGRALS_COUNT
+        else
+          integralCounters%nCacheHits = integralCounters%nCacheHits+1_int64
+#endif
+        endIf
+        if(.not.haveSij(ixyz-1,1)) then
           call MQC_Overlap_Primitive_XYZ_OS(ixyz-2,0,mu,p,XAB,XPA,XPB,Sij,haveSij)
+#ifdef MQC_INTEGRALS_COUNT
+        else
+          integralCounters%nCacheHits = integralCounters%nCacheHits+1_int64
+#endif
+        endIf
         Sij(ixyz+1,1) = XPA*Sij(ixyz,1)+Sij(ixyz-1,1)*(ixyz-1)/(mqc_float(2)*p)
+#ifdef MQC_INTEGRALS_COUNT
+        integralCounters%nVRR =  &
+          integralCounters%nVRR+1_int64
+#endif
         haveSij(ixyz+1,1) = .true.
 !
 !     1,1  ==>  0,1
       elseIf(ixyz.eq.1.and.jxyz.eq.1) then
-        if(.not.haveSij(1,2))  &
+        if(.not.haveSij(1,2)) then
           call MQC_Overlap_Primitive_XYZ_OS(0,1,mu,p,XAB,XPA,XPB,Sij,haveSij)
-        if(.not.haveSij(1,1))  &
+#ifdef MQC_INTEGRALS_COUNT
+        else
+          integralCounters%nCacheHits = integralCounters%nCacheHits+1_int64
+#endif
+        endIf
+        if(.not.haveSij(1,1)) then
           call MQC_Overlap_Primitive_XYZ_OS(0,0,mu,p,XAB,XPA,XPB,Sij,haveSij)
+#ifdef MQC_INTEGRALS_COUNT
+        else
+          integralCounters%nCacheHits = integralCounters%nCacheHits+1_int64
+#endif
+        endIf
         Sij(2,2) = XPA*Sij(1,2)+Sij(1,1)/(mqc_float(2)*p)
+#ifdef MQC_INTEGRALS_COUNT
+        integralCounters%nVRR =  &
+          integralCounters%nVRR+1_int64
+#endif
         haveSij(2,2) = .true.
 !
 !     1,>=2
       elseIf(ixyz.eq.1.and.jxyz.ge.2) then
-        if(.not.haveSij(1,jxyz+1))  &
+        if(.not.haveSij(1,jxyz+1)) then
           call MQC_Overlap_Primitive_XYZ_OS(0,jxyz,mu,p,XAB,XPA,XPB,Sij,haveSij)
-        if(.not.haveSij(1,jxyz))  &
+#ifdef MQC_INTEGRALS_COUNT
+        else
+          integralCounters%nCacheHits = integralCounters%nCacheHits+1_int64
+#endif
+        endIf
+        if(.not.haveSij(1,jxyz)) then
           call MQC_Overlap_Primitive_XYZ_OS(0,jxyz-1,mu,p,XAB,XPA,XPB,Sij,haveSij)
+#ifdef MQC_INTEGRALS_COUNT
+        else
+          integralCounters%nCacheHits = integralCounters%nCacheHits+1_int64
+#endif
+        endIf
         Sij(2,jxyz+1) = XPA*Sij(1,jxyz+1)+jxyz*Sij(1,jxyz)/(mqc_float(2)*p)
+#ifdef MQC_INTEGRALS_COUNT
+        integralCounters%nVRR =  &
+          integralCounters%nVRR+1_int64
+#endif
         haveSij(2,jxyz+1) = .true.
 !
 !     >=2,1
       elseIf(ixyz.ge.2.and.jxyz.eq.1) then
-        if(.not.haveSij(ixyz,2))  &
+        if(.not.haveSij(ixyz,2)) then
           call MQC_Overlap_Primitive_XYZ_OS(ixyz-1,1,mu,p,XAB,XPA,XPB,Sij,haveSij)
-        if(.not.haveSij(ixyz-1,2))  &
+#ifdef MQC_INTEGRALS_COUNT
+        else
+          integralCounters%nCacheHits = integralCounters%nCacheHits+1_int64
+#endif
+        endIf
+        if(.not.haveSij(ixyz-1,2)) then
           call MQC_Overlap_Primitive_XYZ_OS(ixyz-2,1,mu,p,XAB,XPA,XPB,Sij,haveSij)
-        if(.not.haveSij(ixyz,1))  &
+#ifdef MQC_INTEGRALS_COUNT
+        else
+          integralCounters%nCacheHits = integralCounters%nCacheHits+1_int64
+#endif
+        endIf
+        if(.not.haveSij(ixyz,1)) then
           call MQC_Overlap_Primitive_XYZ_OS(ixyz-1,0,mu,p,XAB,XPA,XPB,Sij,haveSij)
+#ifdef MQC_INTEGRALS_COUNT
+        else
+          integralCounters%nCacheHits = integralCounters%nCacheHits+1_int64
+#endif
+        endIf
         Sij(ixyz+1,2) = XPA*Sij(ixyz,2)+  &
           ((ixyz-1)*Sij(ixyz-1,2)+Sij(ixyz,1))/(mqc_float(2)*p)
+#ifdef MQC_INTEGRALS_COUNT
+        integralCounters%nVRR =  &
+          integralCounters%nVRR+1_int64
+#endif
         haveSij(ixyz+1,2) = .true.
 !
 !     >=2,>=2
       elseIf(ixyz.ge.2.and.jxyz.ge.2) then
-        if(.not.haveSij(ixyz,jxyz+1))  &
+        if(.not.haveSij(ixyz,jxyz+1)) then
           call MQC_Overlap_Primitive_XYZ_OS(ixyz-1,jxyz,mu,p,XAB,XPA,XPB,Sij,haveSij)
-        if(.not.haveSij(ixyz-1,jxyz+1))  &
+#ifdef MQC_INTEGRALS_COUNT
+        else
+          integralCounters%nCacheHits = integralCounters%nCacheHits+1_int64
+#endif
+        endIf
+        if(.not.haveSij(ixyz-1,jxyz+1)) then
           call MQC_Overlap_Primitive_XYZ_OS(ixyz-2,jxyz,mu,p,XAB,XPA,XPB,Sij,haveSij)
-        if(.not.haveSij(ixyz,jxyz))  &
+#ifdef MQC_INTEGRALS_COUNT
+        else
+          integralCounters%nCacheHits = integralCounters%nCacheHits+1_int64
+#endif
+        endIf
+        if(.not.haveSij(ixyz,jxyz)) then
           call MQC_Overlap_Primitive_XYZ_OS(ixyz-1,jxyz-1,mu,p,XAB,XPA,XPB,Sij,haveSij)
+#ifdef MQC_INTEGRALS_COUNT
+        else
+          integralCounters%nCacheHits = integralCounters%nCacheHits+1_int64
+#endif
+        endIf
         Sij(ixyz+1,jxyz+1) = XPA*Sij(ixyz,jxyz+1)+((ixyz-1)*Sij(ixyz-1,jxyz+1)+(jxyz)*Sij(ixyz,jxyz))/(mqc_float(2)*p)
+#ifdef MQC_INTEGRALS_COUNT
+        integralCounters%nVRR =  &
+          integralCounters%nVRR+1_int64
+#endif
         haveSij(ixyz+1,jxyz+1) = .true.
 !
 !     Uknown combination...fail out.

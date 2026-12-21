@@ -36,6 +36,7 @@ or Git commit on which a downstream repository depends.
 | Natural Excitation Framework vectors, matrices, and rank-4 objects | [Electronic-structure objects](api/est.md#natural-excitation-framework-objects) | `src/mqc_nef.F03` |
 | FChk or FAF/MatrixFile reading and writing | [Gaussian interfaces](api/gaussian.md) | `src/mqc_gaussian.F03`, `src/mqc_matwrapper_direct.F03` |
 | Quadrature grids, Lebedev rules, radial products, original-Becke molecular partition | [Quadrature](api/quadrature.md) | `src/mqc_integrals.F03`, `src/mqc_integrals_quadrature.F03` |
+| Compile-time analytical integral counts, reset/snapshot/report API | [Integral diagnostics](api/integral-diagnostics.md) | `src/mqc_integrals.F03` |
 | Text files, linked lists, basis functions, molecule data, C interoperability | [Supporting modules](api/files-and-integrals.md) | corresponding files under `src/` |
 | Find an exact declaration or type-bound implementation | [Generated procedure index](api/PROCEDURE_INDEX.md) | all principal `src/*.F03` files and `src/mqc_util.c` |
 

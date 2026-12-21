@@ -99,6 +99,10 @@ Angular momentum, Cartesian center, coefficient/exponent pairing, primitive
 normalization, and shell ordering are scientific data. Preserve them when
 mapping to Gaussian basis records or EST basis matrices.
 
+Optional [integral operation diagnostics](integral-diagnostics.md) provide a
+stable reset/snapshot/report API in both normal and counting builds. See the
+main README for the compile-time switch and serial-only counting restriction.
+
 ## `MQC_Molecule`
 
 Source: [`src/mqc_molecule.F03`](../../src/mqc_molecule.F03).

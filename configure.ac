@@ -2,6 +2,12 @@ AC_INIT([MQC_Pack], [26.11.0], [hhratchian@ucmerced.edu])
 AM_INIT_AUTOMAKE([foreign])
 AC_CONFIG_SRCDIR([src/mqc_general.F03])
 
+# An installer stamp is valid only for a successfully completed build. Also
+# invalidate it when configure is invoked directly in this build directory.
+rm -f .other_libs/build_fcns/default_DEV_CPPFLAGS
+AC_ARG_VAR([MQC_DEV_CPPFLAGS],
+  [Additional preprocessor flags for MQCPack developer builds])
+
 AC_PROG_CPP
 AC_PROG_CC([nvc pgcc gcc icc])
 AC_PROG_FC([pgfortran nvfortran gfortran ifort])
@@ -173,6 +179,10 @@ AS_IF([test "x$mqc_with_gauopen" = xyes], [
 
 AC_SUBST([MQC_SPECIFIC_FCFLAGS])
 AC_SUBST([MQC_GAUOPEN_FCFLAGS])
+AS_IF([test -n "$MQC_DEV_CPPFLAGS"], [
+  MQC_CPPFLAGS="$MQC_CPPFLAGS $MQC_DEV_CPPFLAGS"
+  AC_MSG_NOTICE([MQCPack developer flags: $MQC_DEV_CPPFLAGS])
+])
 AC_SUBST([MQC_CPPFLAGS])
 AC_SUBST([MQC_LDFLAGS])
 AC_SUBST([MQC_GAUOPEN_DIR])
