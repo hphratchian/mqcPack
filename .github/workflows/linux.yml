@@ -26,6 +26,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install doxygen
           sudo apt-get install libopenblas-dev
+          sudo apt-get install -y gdb
 
       - name: Install NVidia compiler
         run: |
@@ -51,6 +52,7 @@ jobs:
         run: echo -e "yG$GITHUB_WORKSPACE/mqc-install\n-lblas\n-llapack\n$GITHUB_WORKSPACE/gauopen\ny\nn\n" | ./mqc_install && doxygen doc/Doxyfile
 
       - name: Build mqcPack with nvfortran
+        id: nvidia_build
         run: |
           NVARCH=`uname -s`_`uname -m`
           NVCOMPILERS=/opt/nvidia/hpc_sdk
@@ -63,3 +65,68 @@ jobs:
           if [ -f examples/Build_Tests/test-suite.log ]; then
             cat examples/Build_Tests/test-suite.log
           fi
+
+      - name: Diagnose NVIDIA test crashes
+        if: failure() && steps.nvidia_build.outcome == 'failure'
+        timeout-minutes: 6
+        run: |
+          # Keep collecting evidence if a diagnostic command fails or times out.
+          set +e
+          diagnostics="$GITHUB_WORKSPACE/ci-diagnostics"
+          mkdir -p "$diagnostics"
+          nvidia_bin="/opt/nvidia/hpc_sdk/$(uname -s)_$(uname -m)/25.11/compilers/bin"
+          export PATH="$nvidia_bin:$PATH"
+          {
+            git rev-parse HEAD
+            uname -a
+            nvfortran --version
+            pgfortran --version
+            gdb --version
+            grep -E '^(FC|FCFLAGS|MQC_SPECIFIC_FCFLAGS|MQC_CPPFLAGS|GAUOPEN[^ ]*)[[:space:]]*=' src/Makefile
+            for executable in unitTests/src/unitTest_twoERIs examples/fullci/fullci; do
+              echo "=== Runtime libraries: $executable ==="
+              ldd "$executable"
+            done
+          } > "$diagnostics/environment.log" 2>&1
+          cat "$diagnostics/environment.log"
+
+          if [ -x unitTests/src/unitTest_twoERIs ]; then
+            (
+              cd unitTests/src || exit 1
+              timeout --kill-after=10s 120s gdb --batch --quiet \
+                -ex 'set pagination off' -ex 'set disable-randomization off' \
+                -ex run -ex 'thread apply all bt full' -ex 'info sharedlibrary' \
+                --args ./unitTest_twoERIs
+            ) > "$diagnostics/twoeris-backtrace.log" 2>&1
+            echo "Debugger command exit status: $?" >> "$diagnostics/twoeris-backtrace.log"
+            cat "$diagnostics/twoeris-backtrace.log"
+          fi
+
+          if [ -x examples/fullci/fullci ]; then
+            (
+              mkdir -p "$diagnostics/fullci-workdir" || exit 1
+              cd "$diagnostics/fullci-workdir" || exit 1
+              cp "$GITHUB_WORKSPACE/examples/data/MatrixFile/rhf_h2-sto3g.mat" . || exit 1
+              timeout --kill-after=10s 120s gdb --batch --quiet \
+                -ex 'set pagination off' -ex 'set disable-randomization off' \
+                -ex run -ex 'thread apply all bt full' -ex 'info sharedlibrary' \
+                --args "$GITHUB_WORKSPACE/examples/fullci/fullci" rhf_h2-sto3g.mat
+            ) > "$diagnostics/fullci-backtrace.log" 2>&1
+            echo "Debugger command exit status: $?" >> "$diagnostics/fullci-backtrace.log"
+            cat "$diagnostics/fullci-backtrace.log"
+          fi
+
+      - name: Upload failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-failure-diagnostics
+          retention-days: 14
+          path: |
+            ci-diagnostics/*.log
+            config.log
+            examples/Build_Tests/test-suite.log
+            examples/fullci/testit.log
+            examples/fullci/outfile
+            unitTests/src/testit.log
+            unitTests/src/outfile
