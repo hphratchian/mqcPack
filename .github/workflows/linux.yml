@@ -56,7 +56,7 @@ jobs:
         run: |
           NVARCH=`uname -s`_`uname -m`
           NVCOMPILERS=/opt/nvidia/hpc_sdk
-          PATH=$NVCOMPILERS/$NVARCH/25.11/compilers/bin:$PATH; export PATH
+          PATH=$NVCOMPILERS/$NVARCH/26.11/compilers/bin:$PATH; export PATH
           echo -e "yn$GITHUB_WORKSPACE/mqc-install\n-lblas\n-llapack\n$GITHUB_WORKSPACE/gauopen\ny\nn\n" | ./mqc_install && doxygen doc/Doxyfile
 
       - name: Show test failure details
@@ -74,7 +74,7 @@ jobs:
           set +e
           diagnostics="$GITHUB_WORKSPACE/ci-diagnostics"
           mkdir -p "$diagnostics"
-          nvidia_bin="/opt/nvidia/hpc_sdk/$(uname -s)_$(uname -m)/25.11/compilers/bin"
+          nvidia_bin="/opt/nvidia/hpc_sdk/$(uname -s)_$(uname -m)/26.11/compilers/bin"
           export PATH="$nvidia_bin:$PATH"
           {
             git rev-parse HEAD
