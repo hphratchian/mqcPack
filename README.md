@@ -16,8 +16,8 @@
    **                                                                      **
    **                 The Merced Quantum Chemistry Package                 **
    **                              (MQCPack)                               **
-   **                           Version 26.11.0                            **
-   **                           November 5, 2026                           **
+   **                           Version 26.12.0                            **
+   **                          December 24, 2026                           **
    **                                                                      **
    **                                                                      **
    ** Written By:                                                          **

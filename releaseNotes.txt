@@ -8,6 +8,24 @@ number updates will be documented here. Note that the minor version number
 will often be updated near the start of the month and the revision number
 in that case will be set to 0.
 
+December 24, 2026
+* MQCPack version set to 26.12.0.
+* Exploit overlap-matrix symmetry by default in basisSetOverlapMatrix,
+  evaluating each unique shell pair once and copying off-diagonal transposes.
+* Add optional analytical overlap operation counters under MQC_INTEGRALS_COUNT,
+  including shell/primitive pairs, Gaussian products, recurrence work,
+  contractions, and cache hits. Provide capability-query, reset, snapshot,
+  and printing APIs. Counting is disabled by default and supports serial
+  integral calls only.
+* Add MQC_DEV_CPPFLAGS for developer instrumentation. The installer detects
+  flag changes and rebuilds library and dependent test artifacts, with safer
+  cleanup and recovery after failed or interrupted builds.
+* Correct installer failure propagation so failed configuration or tests
+  produce a failing exit status instead of an incorrectly successful CI job.
+* Improve GNU configure portability across supported gfortran versions.
+* Update Linux CI to NVIDIA HPC SDK 26.11 and collect test failure details,
+  debugger backtraces, runtime-library information, and diagnostic artifacts.
+
 November 5, 2026
 * MQCPack version set to 26.11.0.
 * Suppress missing-label warnings from MQC_Gaussian getArray when foundOut
